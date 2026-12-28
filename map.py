@@ -87,10 +87,10 @@ page = """<!doctype html>
   </style>
 </head>
 <body>
-  <h1>Residents with a migration background in Berlin, 2020</h1>
+  <h1>German citizens in Berlin, 2013</h1>
   <p>1 dot = 500 value. The position inside each area is random.</p>
   <main>
-    <svg viewBox="0 0 {{ width }} {{ height }}" role="img" aria-label="Dot map of Berlin by origin region">
+    <svg viewBox="0 0 {{ width }} {{ height }}" role="img" aria-label="Dot map of German citizens in Berlin">
       {% for area in areas %}
       <polygon class="area" points="{% for x, y in area.points %}{{ x }},{{ y }} {% endfor %}">
         <title>{{ area.name }} ({{ area.district }})</title>
@@ -106,6 +106,7 @@ page = """<!doctype html>
       {% endfor %}
     </ul>
   </main>
+      <a class="button" href="berlin_data.html">Show data</a>
   <footer>
     Datenquelle: Amt für Statistik Berlin-Brandenburg – Einwohnerregisterstatistik (31.12.2020).
     Map: LOR Planungsräume, Senatsverwaltung für Stadtentwicklung und Umwelt Berlin,
@@ -119,6 +120,6 @@ template = Environment(autoescape=True, trim_blocks=True,
                        lstrip_blocks=True).from_string(page)
 html = template.render(width=WIDTH, height=height, areas=areas,
                        circles=circles)
-with open(FOLDER / "berlin_map.html", "w", encoding="utf-8") as f:
+with open(FOLDER / "index.html", "w", encoding="utf-8") as f:
     f.write(html)
-print(f"berlin_map.html written: {len(areas)} areas, {len(circles)} dots")
+print(f"index.html written: {len(areas)} areas, {len(circles)} dots")
