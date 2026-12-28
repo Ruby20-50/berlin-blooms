@@ -1,8 +1,5 @@
 # Berlin blooms, step 1: the Berlin map with plain dots, made with Jinja
 #
-#   pip install pandas jinja2
-#   python berlin_map.py
-#
 # It writes berlin_map.html next to this file. Open that with a double-click.
 
 import json
@@ -17,22 +14,14 @@ WIDTH = 1000
 MARGIN = 10
 
 COLOURS = {
-    "Other origin": "#ee7fac",
-    "EU15 (incl. UK)": "#257de0",
-    "Turkey": "#f47230",
-    "Arab League states": "#008a17",
-    "Former Soviet Union": "#f2a600",
-    "Other EU countries": "#00b894",
-    "Poland": "#ec4647",
-    "Not clearly assignable": "#8a8a8a",
-    "Former Yugoslavia": "#6a4ce2",
+    "D": "#257de0",
 }
 
 # Part 1: read the shapes of the areas and the prepared dots
 with open(FOLDER / "data" / "planungsraeume_447.geojson", encoding="utf-8") as f:
     features = json.load(f)["features"]
 dots = pd.read_csv(FOLDER / "data" / "dots.csv", dtype={"raumid": str})
-
+dots = dots[dots["group"] == "D"]
 
 # Part 2: turn longitude and latitude into x and y on the page
 def mercator(lon, lat):
