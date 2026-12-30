@@ -182,11 +182,13 @@ page = """<!doctype html>
         .sort((a, b) => a.time - b.time)
         .map(item => item.dot);
 
+      const duration = index === 0 ? 60 : {{ seconds }};   // 2013 gets 60 seconds
       const start = performance.now();
       let done = 0;
 
+      
       function step(now) {
-        const share = Math.min((now - start) / ({{ seconds }} * 1000), 1);
+        const share = Math.min((now - start) / (duration * 1000), 1);
         while (done < Math.floor(share * changes.length)) {
           setDot(changes[done], changes[done].dataset.group !== "D");
           done++;
@@ -195,9 +197,20 @@ page = """<!doctype html>
           requestAnimationFrame(step);
         } else if (index < years.length - 1) {
           setTimeout(() => showYear(index + 1), 5000);   // 5 seconds to look at the full year
+        } else {
+          setTimeout(restart, 45000);   // 45 seconds on 2020, then start again
         }
       }
       requestAnimationFrame(step);
+    }
+
+        // back to the start: only the Germans on the map
+    function restart() {
+      circles.forEach(c => {
+        const wanted = c.dataset.group === "D";
+        if ((c.style.display === "") !== wanted) setDot(c, wanted);
+      });
+      showYear(0);
     }
 
     germans.forEach(c => setDot(c, true));   // the map starts with the Germans
