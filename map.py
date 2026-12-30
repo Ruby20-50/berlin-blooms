@@ -12,6 +12,7 @@ from jinja2 import Environment
 FOLDER = Path(__file__).parent
 WIDTH = 1000
 MARGIN = 10
+SECONDS = 10    # time per year: 150 = 2.5 minutes
 
 COLOURS = {
     "D": "#257de0",
@@ -42,8 +43,7 @@ for shape in shapes:
                          "geometry": {"coordinates": part}})
         
 dots = pd.read_csv(FOLDER / "data" / "dots.csv", dtype={"raumid": str})
-# dots = dots[dots["group"] == "D"]
-dots = dots[dots["year"].isin([ 2013])]
+dots["year"] = 2000 + dots["year"] % 100    # 13 and 2013 both become 2013
 dots = dots.sample(frac=1, random_state=1)   # mix the drawing order
 
 # Part 2: turn longitude and latitude into x and y on the page
@@ -81,7 +81,7 @@ areas = [{
 circles = []
 for dot in dots.itertuples():
     x, y = to_page(dot.lon, dot.lat)
-    circles.append({"x": x, "y": y, "colour": COLOURS[dot.group]})
+    circles.append({"x": x, "y": y, "colour": COLOURS[dot.group], "year": dot.year, "group": dot.group})
 
 NAMES = {
     "D": "Germans",
@@ -95,9 +95,9 @@ NAMES = {
     "N": "Not assigned",
 }
 
-counts = dots["group"].value_counts()
-legend = [{"group": name, "colour": COLOURS[group], "count": counts[group]}
-          for group, name in NAMES.items() if group in counts]
+years = sorted(int(year) for year in dots["year"].unique())
+legends = [{"code": code, "group": name, "colour": COLOURS[code]}
+           for code, name in NAMES.items() if code in set(dots["group"])]
 
 # Part 4: the Jinja template
 page = """<!doctype html>
@@ -121,7 +121,7 @@ page = """<!doctype html>
   </style>
 </head>
 <body>
-  <h1>Berlin blooms, map of residents in 2013</h1>
+  <h1>Berlin blooms, map of residents in <span id="year"></span></h1>
     <p>1 dot = 1000 people. The position inside each district is random.</p>
   <main>
     <svg viewBox="0 0 {{ width }} {{ height }}" role="img" aria-label="Dot map of Berlin shows beauty of variety">
@@ -131,20 +131,78 @@ page = """<!doctype html>
       </polygon>
       {% endfor %}
       {% for dot in circles %}
-      <circle cx="{{ dot.x }}" cy="{{ dot.y }}" r="2.5" fill="{{ dot.colour }}"/>
+        <circle data-year="{{ dot.year }}" data-group="{{ dot.group }}" cx="{{ dot.x }}" cy="{{ dot.y }}" r="2.5" fill="{{ dot.colour }}" style="display: none"/>
       {% endfor %}
     </svg>
     <ul>
-      {% for item in legend %}
-      <li><span style="background: {{ item.colour }}"></span>{{ item.group }}: {{ item.count }} dots</li>
+      {% for item in legends %}
+      <li><span style="background: {{ item.colour }}"></span>{{ item.group }}: <b id="count-{{ item.code }}">0</b> dots</li>
       {% endfor %}
     </ul>
   </main>
       <a class="button" href="berlin_data.html">Show data</a>
   <footer>
-        Datenquelle: Amt für Statistik Berlin-Brandenburg – Einwohnerregisterstatistik (31.12.2013).
+     Datenquelle: Amt für Statistik Berlin-Brandenburg – Einwohnerregisterstatistik (31.12.2013–31.12.2020).
     Map: LOR Planungsräume (merged into districts), Senatsverwaltung für Stadtentwicklung und Umwelt Berlin, CC BY 3.0 DE, prepared by Max Friedrich Hartmann.
   </footer>
+  <script>
+    const years = {{ years }};
+    const GERMAN_STEP = 13;    // Germans lost per year
+    const GERMAN_END = 2425;   // Germans in the last year
+    const circles = [...document.querySelectorAll("circle")];
+    const germans = circles.filter(c => c.dataset.group === "D");
+    const counts = {};         // visible dots per group
+
+    function setDot(circle, visible) {
+      circle.style.display = visible ? "" : "none";
+      const group = circle.dataset.group;
+      counts[group] = (counts[group] || 0) + (visible ? 1 : -1);
+      document.getElementById("count-" + group).textContent = counts[group];
+    }
+
+    function germansIn(index) {
+      if (index === 0) return germans.length;
+      if (index === years.length - 1) return GERMAN_END;
+      return germans.length - GERMAN_STEP * index;
+    }
+
+    function showYear(index) {
+      const year = years[index];
+      document.getElementById("year").textContent = year;
+
+      // Germans to take away, then the new dots of this year
+      const before = index === 0 ? germans.length : germansIn(index - 1);
+      const removed = germans.slice(germansIn(index), before);
+      const added = circles.filter(c => c.dataset.group !== "D" && Number(c.dataset.year) === year);
+
+      // spread each group's changes over the whole year, in random order
+      const groups = Object.groupBy(removed.concat(added), c => c.dataset.group);
+      const changes = Object.values(groups)
+        .flatMap(dots => dots.map((dot, i) => ({ dot, time: (i + Math.random()) / dots.length })))
+        .sort((a, b) => a.time - b.time)
+        .map(item => item.dot);
+
+      const start = performance.now();
+      let done = 0;
+
+      function step(now) {
+        const share = Math.min((now - start) / ({{ seconds }} * 1000), 1);
+        while (done < Math.floor(share * changes.length)) {
+          setDot(changes[done], changes[done].dataset.group !== "D");
+          done++;
+        }
+        if (share < 1) {
+          requestAnimationFrame(step);
+        } else if (index < years.length - 1) {
+          setTimeout(() => showYear(index + 1), 5000);   // 5 seconds to look at the full year
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    germans.forEach(c => setDot(c, true));   // the map starts with the Germans
+    showYear(0);
+  </script>
 </body>
 </html>"""
 
@@ -152,7 +210,7 @@ page = """<!doctype html>
 template = Environment(autoescape=True, trim_blocks=True,
                        lstrip_blocks=True).from_string(page)
 html = template.render(width=WIDTH, height=height, areas=areas,
-                       circles=circles, legend=legend)
+                          circles=circles, legends=legends, years=years, seconds=SECONDS)
 with open(FOLDER / "index.html", "w", encoding="utf-8") as f:
     f.write(html)
 print(f"index.html written: {len(areas)} areas, {len(circles)} dots")
