@@ -12,8 +12,7 @@ The flowery map shows the demographic change in numbers over the years 2013 - 20
 
 ## Limitations
  
-- The German flowers for 2014 to 2019 are **not measured values**: the map removes 13 flowers per year between the 2013 and 2020 figures.
-- Flowers of residents with a migration background are only added. If a group shrinks in a district, its flowers stay there.
+- The German flowers for 2014 to 2019 are **estimated  values**: the map removes 13 flowers per year between the 2013 and 2020 figures according to the difference in the group numbers.
 - Rounding to whole flowers hides changes smaller than 1,000 people.
 - The groups describe origin areas as recorded in the population register, not ethnicity or identity.
 - Groups are told apart by colour only.
@@ -31,7 +30,7 @@ Then open `index.html`. To rebuild `data/dots.csv`, put the source files into `d
 
 ## The data representation method:
 
-**1 flower = 1000 people.** Each colour stands for one origin group. A flower is placed in the correct district, but its position inside the district is random.
+**1 flower = 1000 people.** Each color stands for one origin group. A flower is placed in the correct district, but its position inside the district is random.
 The calculation of the german groups is simplified as the german group doesn't have a column in the data file. The values are estimated between the two years 2013 and 2020 thorugh substraction of foriegn residents from migrant total nubmers, find the difference and substract the number from the german citizin group. For gradual representation the difference between 2013 and 2020 was simply divided between years. 
 
 ### What you see
