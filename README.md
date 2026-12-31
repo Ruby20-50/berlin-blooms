@@ -55,7 +55,7 @@ The calculation of the german groups is simplified as the german group doesn't h
 
 ## View it
 
-Open [berlin-blueht.vercel.app/](berlin-blueht.vercel.app/) to view the website.
+Open [berlin-blueht.vercel.app/](https://berlin-blueht.vercel.app/) to view the website.
 or git clone the repo and open `index.html` in a current browser. -- An internet connection is needed, because p5.js is loaded from a CDN.--
 
 ## Files
