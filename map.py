@@ -1,4 +1,4 @@
-# Berlin blooms, step 1: the Berlin map with plain dots, made with Jinja
+# Berlin blooms, step 1: the Berlin map with flowers, made with Jinja
 #
 # It writes index.html next to this file. Open that with a double-click.
 
@@ -12,18 +12,18 @@ from jinja2 import Environment
 FOLDER = Path(__file__).parent
 WIDTH = 1000
 MARGIN = 10
-SECONDS = 10    # time per year: 150 = 2.5 minutes
 
-COLOURS = {
-    "D": "#257de0",
-    "T": "#EC74B0",
-    "Y": "#B784A7",
-    "P": "#7F2F2A",
-    "S": "#D62828",
-    "E": "#0B1F5C",
-    "A": "#F2CC0C",
-    "O": "#F28C28",
-    "N": "#B0B0B0",
+# code: (name in the legend, colour), in legend order
+GROUPS = {
+    "D": ("Germans", "#257de0"),
+    "T": ("Turkish", "#EC74B0"),
+    "P": ("Polish", "#7F2F2A"),
+    "Y": ("Former Yugoslavia countries", "#B784A7"),
+    "S": ("Former Soviet Union countries", "#D62828"),
+    "A": ("Arab", "#F2CC0C"),
+    "E": ("European countries", "#0B1F5C"),
+    "O": ("Other", "#F28C28"),
+    "N": ("Not assigned", "#B0B0B0"),
 }
 
 # Part 1: read the shapes of the areas and the prepared dots
@@ -31,19 +31,17 @@ with open(FOLDER / "data" / "bezirke_12.geojson", encoding="utf-8") as f:
     
     shapes = json.load(f)["features"]
 
-# a district can have several pieces: make one feature per piece
-features = []
+# a district can have several pieces: keep one outline per piece
+areas = []
 for shape in shapes:
     geometry = shape["geometry"]
     parts = geometry["coordinates"]
     if geometry["type"] == "Polygon":
         parts = [parts]
     for part in parts:
-        features.append({"properties": shape["properties"],
-                         "geometry": {"coordinates": part}})
-        
-dots = pd.read_csv(FOLDER / "data" / "dots.csv", dtype={"raumid": str})
-dots["year"] = 2000 + dots["year"] % 100    # 13 and 2013 both become 2013
+        areas.append({"district": shape["properties"]["BEZIRK"], "outline": part[0]})
+
+dots = pd.read_csv(FOLDER / "data" / "dots.csv")
 dots = dots.sample(frac=1, random_state=1)   # mix the drawing order
 years = sorted(int(year) for year in dots["year"].unique())   # from ALL dots
 
@@ -55,8 +53,8 @@ def mercator(lon, lat):
 
 
 corners = [mercator(lon, lat)
-           for feature in features
-           for lon, lat in feature["geometry"]["coordinates"][0]]
+           for area in areas
+           for lon, lat in area["outline"]]
 left = min(x for x, y in corners)
 right = max(x for x, y in corners)
 top = min(y for x, y in corners)
@@ -72,32 +70,14 @@ def to_page(lon, lat):
             round((y - top) * scale + MARGIN, 1))
 
 
-# Part 3: the lists that the template loops over
-areas = [{
-    "district": feature["properties"]["BEZIRK"],
-    "points": [to_page(lon, lat)
-               for lon, lat in feature["geometry"]["coordinates"][0]],
-} for feature in features]
+# Part 3: page coordinates for the areas and the flowers
+for area in areas:
+    area["points"] = [to_page(lon, lat) for lon, lat in area["outline"]]
 
 circles = []
 for dot in dots.itertuples():
     x, y = to_page(dot.lon, dot.lat)
-    circles.append({"x": x, "y": y, "colour": COLOURS[dot.group], "year": int(dot.year), "group": dot.group})
-
-NAMES = {
-    "D": "Germans",
-    "T": "Turkish",
-    "P": "Polish",
-    "Y": "Former Yugoslavia countries",
-    "S": "Former Soviet Union countries",
-    "A": "Arab",
-    "E": "European countries",
-    "O": "Other",
-    "N": "Not assigned",
-}
-
-legends = [{"code": code, "group": name, "colour": COLOURS[code]}
-           for code, name in NAMES.items() if code in set(dots["group"])]
+    circles.append({"x": x, "y": y, "colour": GROUPS[dot.group][1], "year": int(dot.year), "group": dot.group})
 
 # Part 4: the Jinja template
 page = """<!doctype html>
@@ -135,18 +115,18 @@ page = """<!doctype html>
       </svg>
     </div>
     <ul>
-      {% for item in legends %}
+      {% for code, (name, colour) in groups.items() %}
       <li><svg viewBox="-7 -7 14 14">
-        {% for turn in range(5) %}<ellipse cx="3" cy="0" rx="3" ry="2" fill="{{ item.colour }}" transform="rotate({{ turn * 72 }})"/>{% endfor %}
+        {% for turn in range(5) %}<ellipse cx="3" cy="0" rx="3" ry="2" fill="{{ colour }}" transform="rotate({{ turn * 72 }})"/>{% endfor %}
         <circle r="1.25" fill="#ffe066"/>
-      </svg>{{ item.group }}: <b id="count-{{ item.code }}">0</b> flowers</li>
+      </svg>{{ name }}: <b id="count-{{ code }}">0</b> flowers</li>
       {% endfor %}
     </ul>
   </main>
-  <a class="button" href="berlin_data.html">Show data</a>
+  <a href="berlin_data.html">Demographic Data</a>
   <footer>
     Datenquelle: Amt für Statistik Berlin-Brandenburg – Einwohnerregisterstatistik (31.12.2013–31.12.2020).
-    Map: LOR Planungsräume (merged into districts), Senatsverwaltung für Stadtentwicklung und Umwelt Berlin, CC BY 3.0 DE, prepared by Max Friedrich Hartmann.
+    Map: LOR Planungsräume (merged into districts), Senatsverwaltung für Stadtentwicklung und Umwelt Berlin.
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/p5@2/lib/p5.min.js"></script>
@@ -154,6 +134,7 @@ page = """<!doctype html>
     const years = {{ years }};
     const GERMAN_STEP = 13;    // Germans lost per year
     const GERMAN_END = 2425;   // Germans in the last year
+    const PAUSE = 2250;        // milliseconds between two batches
     const counts = {};         // visible flowers per group
 
     let flowers, germans;
@@ -171,29 +152,16 @@ page = """<!doctype html>
         this.year = dot.year;
         this.angle = random(TWO_PI);   // every flower is turned differently
         this.visible = false;
-        this.wait = 0;                 // frames until it starts to open
         this.size = 0;                 // 0 = closed, 1 = fully open
       }
 
-      layer() {
-        return this.group === "D" ? germanLayer : otherLayer;
-      }
-
-      isOpen() {
-        return this.size >= 1;
-      }
-
       grow() {
-        if (this.wait > 0) {
-          this.wait -= 1;
-        } else {
-          this.size = min(1, this.size + 0.05);
-        }
+        this.size = min(1, this.size + 0.05);
       }
 
       draw() {
         if (this.size === 0) return;
-        const g = this.layer();
+        const g = this.group === "D" ? germanLayer : otherLayer;
         g.push();
         g.translate(this.x, this.y);
         g.rotate(this.angle);
@@ -214,17 +182,15 @@ page = """<!doctype html>
       document.getElementById("count-" + flower.group).textContent = counts[flower.group];
     }
 
-    function show(flower, wait = 0) {
+    function show(flower) {
       if (flower.visible) return;
       flower.visible = true;
       flower.size = 0;
-      flower.wait = wait;
       growing.push(flower);
       count(flower, 1);
     }
 
     function hide(flower) {
-      if (!flower.visible) return;
       flower.visible = false;
       growing = growing.filter(other => other !== flower);
       redrawGermans = true;          // only Germans are ever removed
@@ -239,8 +205,14 @@ page = """<!doctype html>
       otherLayer.noStroke();
       flowers = {{ circles | tojson }}.map(dot => new Flower(dot));
       germans = flowers.filter(f => f.group === "D");
-      germans.forEach(f => show(f, random(90)));   // the blue flowers bloom first
-      showYear(0);
+      start();
+    }
+
+    // the blue flowers bloom first, the other groups follow after a pause
+    function start() {
+      document.getElementById("year").textContent = years[0];
+      germans.forEach(f => show(f));
+      setTimeout(() => showYear(0), PAUSE);
     }
 
     function draw() {
@@ -253,14 +225,13 @@ page = """<!doctype html>
         flower.grow();
         flower.draw();
       }
-      growing = growing.filter(f => !f.isOpen());
+      growing = growing.filter(f => f.size < 1);
       clear();
       image(germanLayer, 0, 0);
-      image(otherLayer, 0, 0);         // all other groups lie on top of the blue
+      image(otherLayer, 0, 0);         
     }
 
     function germansIn(index) {
-      if (index === 0) return germans.length;
       if (index === years.length - 1) return GERMAN_END;
       return germans.length - GERMAN_STEP * index;
     }
@@ -269,39 +240,15 @@ page = """<!doctype html>
       const year = years[index];
       document.getElementById("year").textContent = year;
 
-      // Germans to take away, then the new flowers of this year
-      const before = index === 0 ? germans.length : germansIn(index - 1);
-      const removed = germans.slice(germansIn(index), before);
-      const added = flowers.filter(f => f.group !== "D" && f.year === year);
+      // this year's Germans leave and its new flowers open, all at once
+      germans.slice(germansIn(index), germansIn(Math.max(index - 1, 0))).forEach(hide);
+      flowers.filter(f => f.group !== "D" && f.year === year).forEach(f => show(f));
 
-      // spread each group's changes over the whole year, in random order
-      const groups = Object.groupBy(removed.concat(added), f => f.group);
-      const changes = Object.values(groups)
-        .flatMap(list => list.map((flower, i) => ({ flower, time: (i + Math.random()) / list.length })))
-        .sort((a, b) => a.time - b.time)
-        .map(item => item.flower);
-
-      const duration = index === 0 ? 60 : {{ seconds }};   // 2013 gets 60 seconds
-      const start = performance.now();
-      let done = 0;
-
-      function step(now) {
-        const share = Math.min((now - start) / (duration * 1000), 1);
-        while (done < Math.floor(share * changes.length)) {
-          const flower = changes[done];
-          if (flower.group === "D") hide(flower);
-          else show(flower);
-          done++;
-        }
-        if (share < 1) {
-          requestAnimationFrame(step);
-        } else if (index < years.length - 1) {
-          setTimeout(() => showYear(index + 1), 5000);   // 5 seconds to look at the full year
-        } else {
-          setTimeout(restart, 45000);   // 45 seconds on 2020, then start again
-        }
+      if (index < years.length - 1) {
+        setTimeout(() => showYear(index + 1), PAUSE);
+      } else {
+        setTimeout(restart, 20000);   // 45 seconds on 2020, then start again
       }
-      requestAnimationFrame(step);
     }
 
     // back to the start: only the Germans on the map
@@ -312,8 +259,7 @@ page = """<!doctype html>
       });
       growing = [];
       otherLayer.clear();
-      germans.forEach(f => show(f, random(90)));
-      showYear(0);
+      start();
     }
   </script>
 </body>
@@ -323,7 +269,7 @@ page = """<!doctype html>
 template = Environment(autoescape=True, trim_blocks=True,
                        lstrip_blocks=True).from_string(page)
 html = template.render(width=WIDTH, height=height, areas=areas,
-                       circles=circles, legends=legends, years=years, seconds=SECONDS)
+                       circles=circles, groups=GROUPS, years=years)
 with open(FOLDER / "index.html", "w", encoding="utf-8") as f:
     f.write(html)
 print(f"index.html written: {len(areas)} areas, {len(circles)} flowers")
