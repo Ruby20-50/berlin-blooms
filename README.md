@@ -1,5 +1,6 @@
 # Berlin blooms 🌸
 Our Variety is our Beauty, our strength!
+
 Exactly like when you have a bouquet, the more types of flowers you have the more stunning and radiant it appears.
 The flowery map shows the demographic change in numbers over the years 2013 - 2020, by representing the nationality origin groups. 
 
